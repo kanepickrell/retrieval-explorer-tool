@@ -1,5 +1,6 @@
-import { X } from "lucide-react";
-import type { GraphNode } from "@/lib/api";
+import { Link } from "react-router-dom";
+import { BookOpen, X } from "lucide-react";
+import { wikiHref, type GraphNode } from "@/lib/api";
 import { clusterColor, type Signals } from "@/lib/signals";
 
 type Props = {
@@ -24,6 +25,10 @@ export default function NodeInspector({ node, degree, signals, neighbours, onPic
         <div className="min-w-0 flex-1">
           <div className="font-title text-sm font-semibold leading-snug">{node.label}</div>
           <div className="font-mono text-[11px] text-muted">{node.cluster} · {degree} links</div>
+          {/* a metadata-graph node id is a wiki redirect; on other graphs the wiki offers close matches */}
+          <Link to={wikiHref(node.id)} className="mt-0.5 inline-flex items-center gap-1 font-mono text-[11px] text-[var(--lexical)] hover:underline">
+            <BookOpen size={11} /> wiki page
+          </Link>
         </div>
         <button onClick={onClose} className="text-muted hover:text-ink" aria-label="Close inspector"><X size={14} /></button>
       </div>

@@ -577,9 +577,17 @@ export const getLlmStats = (): Promise<{ tasks: LlmTask[] }> => getJson("/api/ll
 export type SchemaStatus = "implemented" | "proposed";
 export type SchemaPropertyType = "string" | "integer" | "number" | "date" | "boolean" | "enum";
 /** A structured fact the graph build writes on a class's nodes (classes[...].properties). */
+/** How many values (SHACL min/max count): 1 exactly one, 0..1 at most one, 1..N at least one, 0..N any. */
+export type Cardinality = "1" | "0..1" | "1..N" | "0..N";
+export const CARDINALITIES: Cardinality[] = ["1", "0..1", "1..N", "0..N"];
+/** How a relation's declared cardinality is known: seen in the data, guaranteed by the export's format, or judgment. */
+export type CardinalityBasis = "observed" | "structural" | "assumed";
 export type SchemaProperty = {
   type?: SchemaPropertyType; description?: string; source?: string; values?: string[]; taxonomy?: string; status?: SchemaStatus;
+  /** per record: 1 = required, 0..1 = optional */
+  cardinality?: "1" | "0..1";
 };
+export type RelationCardinality = { per_subject?: Cardinality; per_object?: Cardinality; basis?: CardinalityBasis };
 export type SchemaClass = {
   parent?: string | null; abstract?: boolean; status?: SchemaStatus; description?: string; key?: string; source?: string;
   properties?: Record<string, SchemaProperty>;
@@ -588,7 +596,10 @@ export type PropertyMetric = {
   count: number; total: number; bad: number; bad_examples: string[]; examples: string[]; defined_on: string;
 };
 export type ClassPropertyMetrics = { properties: Record<string, PropertyMetric>; undeclared: Record<string, number>; nodes: number };
-export type SchemaRelation = { from: string[]; to: string[]; status?: SchemaStatus; source?: string; description?: string };
+export type SchemaRelation = {
+  from: string[]; to: string[]; status?: SchemaStatus; source?: string; description?: string;
+  label?: string; inverse?: string; cardinality?: RelationCardinality;
+};
 export type SchemaTerm = { description?: string; aliases?: string[]; children?: Record<string, SchemaTerm> };
 export type SchemaTaxonomy = {
   description?: string; class?: string; applies_to?: string[]; assigned_by?: string; max_per_record?: number;
@@ -661,3 +672,47 @@ export const getSchemaSuggestions = (dataset?: string): Promise<SchemaSuggestion
 export const reviewSuggestion = (action: ReviewAction, body: {
   taxonomy: string; term?: string; names?: string[]; description?: string; parent?: string | null; into?: string; base_version: number;
 }): Promise<SchemaDoc> => sendJson("POST", `/api/schema/suggestions/${action}`, body);
+
+
+// ───────────────────────── Wiki (server/wiki.py) ─────────────────────────
+
+/** Markdown strings carry their own links: /wiki/<title> (red when ?redlink=1) and #cite-<n>. */
+export type WikiRow = { label: string; value: string; ref: string };
+export type WikiSection = { id: string; heading: string; md: string };
+export type WikiStatement = { property: string; href: string | null; inverse: boolean; values: { md: string; ref: string }[] };
+export type WikiGraphNode = { id: string; title: string | null; label: string; cls: string; group: string; degree: number };
+export type WikiGraph = {
+  center: WikiGraphNode;
+  edges: { node: WikiGraphNode; rel: string; label: string; inverse: boolean }[];
+  hidden: number;
+};
+export type WikiPage = {
+  title: string;
+  kind: "item" | "category" | "class" | "property" | "glossary" | "rule" | "main" | "special" | "disambiguation" | "missing";
+  ns: string;
+  dataset: string;
+  cls?: string;
+  short?: string;
+  redirected_from: string | null;
+  hatnotes: string[];
+  banners: { kind: "proposed" | "maintenance"; md: string }[];
+  lead: string;
+  infobox: { title: string; subtitle: string; rows: WikiRow[] } | null;
+  sections: WikiSection[];
+  body: { heading: string; md: string } | null;
+  categories: { title: string; label: string }[];
+  references: { n: number; text: string }[];
+  statements: WikiStatement[];
+  graph: WikiGraph | null;
+  links_here: number;
+  doc: string | null;
+  node?: string;
+};
+export type WikiHit = { title: string; ns: string; note: string };
+
+export const getWikiPage = (title: string, dataset?: string): Promise<WikiPage> =>
+  getJson("/api/wiki/page", { title, dataset });
+export const searchWiki = (q: string, dataset?: string): Promise<{ query: string; results: WikiHit[] }> =>
+  getJson("/api/wiki/search", { q, dataset });
+/** The SPA path of a wiki title (the server's href(): spaces as underscores). */
+export const wikiHref = (title: string) => `/wiki/${encodeURIComponent(title.replace(/ /g, "_")).replace(/%3A/g, ":")}`;

@@ -103,6 +103,7 @@ export default function Header() {
         <NavLink to="/" end className={link}>Explorer</NavLink>
         <NavLink to="/compare" className={link}>Compare</NavLink>
         <NavLink to="/prospector" className={link}>Prospector</NavLink>
+        <NavLink to="/wiki" className={link}>Wiki</NavLink>
         <NavLink to="/agent" className={link}>Agent</NavLink>
         <NavLink to="/ops" className={link}>Ops</NavLink>
       </nav>

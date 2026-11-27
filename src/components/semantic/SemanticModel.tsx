@@ -2,7 +2,8 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import { AlertTriangle, Check, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import {
-  getSchema, getSchemaMetrics, getSchemaSuggestions, listSchemaDatasets, saveSchema, validateSchema,
+  CARDINALITIES, getSchema, getSchemaMetrics, getSchemaSuggestions, listSchemaDatasets, saveSchema, validateSchema,
+  type RelationCardinality,
   type ClassPropertyMetrics, type SchemaDatasetRow, type SchemaDoc, type SchemaMetrics, type SchemaProperty, type SchemaPropertyType,
   type SchemaTaxonomy, type SchemaTerm, type SemanticSchema,
 } from "@/lib/api";
@@ -86,6 +87,34 @@ function Bar({ value, max, tone = "local" }: { value: number; max: number; tone?
     <div className="h-1.5 w-full rounded-full bg-surface-2">
       <div className={clsx("h-1.5 rounded-full", tone === "local" ? "bg-local/80" : tone === "warn" ? "bg-warn/80" : "bg-bad/80")}
         style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+function RelationCardinalityInput({ value, onChange }: {
+  value?: RelationCardinality; onChange: (v: RelationCardinality | undefined) => void;
+}) {
+  const sel = "rounded border border-line bg-bg px-1 py-0.5 font-mono text-[11px] text-ink outline-none";
+  const set = (k: keyof RelationCardinality, v: string) => {
+    const next = { ...(value ?? {}), [k]: v || undefined } as RelationCardinality;
+    onChange(next.per_subject || next.per_object || next.basis ? next : undefined);
+  };
+  return (
+    <div className="flex items-center gap-1">
+      <select value={value?.per_subject ?? ""} className={sel} title="How many objects each subject has"
+        onChange={(e) => set("per_subject", e.target.value)}>
+        <option value="">?</option>{CARDINALITIES.map((c) => <option key={c} value={c}>{c}</option>)}
+      </select>
+      <span className="text-muted">→</span>
+      <select value={value?.per_object ?? ""} className={sel} title="How many subjects each object has"
+        onChange={(e) => set("per_object", e.target.value)}>
+        <option value="">?</option>{CARDINALITIES.map((c) => <option key={c} value={c}>{c}</option>)}
+      </select>
+      <select value={value?.basis ?? ""} title="observed in the data · structural: guaranteed by the export's format · assumed: judgment"
+        className={clsx(sel, value?.basis === "assumed" && "text-warn")} onChange={(e) => set("basis", e.target.value)}>
+        <option value="">basis</option><option value="observed">observed</option>
+        <option value="structural">structural</option><option value="assumed">assumed</option>
+      </select>
     </div>
   );
 }
@@ -327,10 +356,12 @@ export default function SemanticModel({ datasetId }: { datasetId: string }) {
 
       {tab === "relations" && (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] text-sm">
+          <table className="w-full min-w-[1080px] text-sm">
             <thead><tr className="caption text-left">
               <th className={th}>relation</th><th className={th}>from</th><th className={th}>to</th><th className={th}>status</th>
-              <th className={th}>source</th><th className={clsx(th, "text-right")}>edges</th><th className={clsx(th, "text-right")}>break from/to</th><th />
+              <th className={th}>source</th>
+              <th className={th} title="How many objects each subject has → how many subjects each object has, and how that is known">cardinality</th>
+              <th className={clsx(th, "text-right")}>edges</th><th className={clsx(th, "text-right")}>break from/to</th><th />
             </tr></thead>
             <tbody>
               {Object.entries(s.relations).map(([r, d]) => {
@@ -342,6 +373,9 @@ export default function SemanticModel({ datasetId }: { datasetId: string }) {
                     <td className={clsx(td, "w-48")}><ListInput value={d.to} placeholder="Topic" onCommit={(v) => edit((x) => { x.relations[r] = { ...x.relations[r], to: v }; })} /></td>
                     <td className={clsx(td, "w-28")}><StatusSelect value={d.status} onChange={(v) => edit((x) => { x.relations[r] = { ...x.relations[r], status: v }; })} /></td>
                     <td className={td}><Field mono value={d.source ?? ""} onChange={(v) => edit((x) => { x.relations[r] = { ...x.relations[r], source: v || undefined }; })} /></td>
+                    <td className={clsx(td, "w-56")}>
+                      <RelationCardinalityInput value={d.cardinality} onChange={(v) => edit((x) => { x.relations[r] = { ...x.relations[r], cardinality: v }; })} />
+                    </td>
                     <td className={clsx(td, "w-16 pr-2 text-right font-mono text-xs tabular text-muted")}>{m ? m.count : "—"}</td>
                     <td className={clsx(td, "w-24 pr-2 text-right font-mono text-xs tabular", m?.violations ? "text-bad" : "text-muted")}
                       title={m?.examples.join("\n")}>{m ? m.violations : "—"}</td>
@@ -625,10 +659,12 @@ function PropertyEditor({ schema, cls, metrics, onChange }: {
         Coverage is how many of this dataset's {metrics?.nodes ?? "—"} {cls} nodes have a value. Questions like "how many PDFs?" are
         answered from these, so a fact the graph needs to count or filter by belongs here, not only in the card text.
       </p>
-      <table className="w-full min-w-[820px]">
+      <table className="w-full min-w-[920px]">
         <thead><tr className="caption text-left text-[10px]">
           <th className={th}>property</th><th className={th}>type</th><th className={th}>allowed values</th>
-          <th className={th}>description</th><th className={th}>source</th><th className={th}>in graph</th><th />
+          <th className={th}>description</th><th className={th}>source</th>
+          <th className={th} title="Per record: 1 = every record must have it, 0..1 = optional">cardinality</th>
+          <th className={th}>in graph</th><th />
         </tr></thead>
         <tbody>
           {Object.entries(props).map(([n, d]) => (
@@ -655,6 +691,12 @@ function PropertyEditor({ schema, cls, metrics, onChange }: {
               </td>
               <td className={td}><Field value={d.description ?? ""} onChange={(v) => set(n, { ...d, description: v })} placeholder="what this fact means" /></td>
               <td className={clsx(td, "w-44")}><Field mono value={d.source ?? ""} onChange={(v) => set(n, { ...d, source: v || undefined })} placeholder="where it comes from" /></td>
+              <td className={clsx(td, "w-24")}>
+                <select value={d.cardinality ?? ""} className={sel} title="1 = required on every record, 0..1 = optional"
+                  onChange={(e) => set(n, { ...d, cardinality: (e.target.value || undefined) as SchemaProperty["cardinality"] })}>
+                  <option value="">not set</option><option value="1">1 required</option><option value="0..1">0..1 optional</option>
+                </select>
+              </td>
               <td className={clsx(td, "w-44 font-mono text-[11px]")}>{coverage(n)}</td>
               <td className={clsx(td, "w-8")}>
                 <button aria-label={`Delete property ${n}`} className="p-1 text-muted hover:text-bad"
@@ -666,7 +708,7 @@ function PropertyEditor({ schema, cls, metrics, onChange }: {
             <tr key={`inh-${n}`} className="border-t border-line/60 text-muted">
               <td className={clsx(td, "px-2 font-mono")}>{n}</td>
               <td className={clsx(td, "px-2 font-mono text-[11px]")}>{d.type ?? "string"}</td>
-              <td className={clsx(td, "px-2")} colSpan={3}>inherited from {from}: {d.description}</td>
+              <td className={clsx(td, "px-2")} colSpan={4}>inherited from {from}: {d.description}</td>
               <td className={clsx(td, "font-mono text-[11px]")}>{coverage(n)}</td>
               <td />
             </tr>

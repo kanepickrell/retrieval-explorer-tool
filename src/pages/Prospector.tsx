@@ -1,18 +1,16 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowRight, BookOpen } from "lucide-react";
 import { listDocuments, type DocumentSummary } from "@/lib/api";
 import { useExplorer } from "@/lib/explorer-context";
 import ProspectorTable from "@/components/ProspectorTable";
 import FlowStepper from "@/components/FlowStepper";
-import DocTree from "@/components/DocTree";
 import SemanticModel from "@/components/semantic/SemanticModel";
 
 
 export default function Prospector() {
-  const { datasets, datasetId, dataset, setDatasetId, setHighlight, reportError } = useExplorer();
+  const { datasets, datasetId, dataset, setDatasetId, reportError } = useExplorer();
   const [docs, setDocs] = useState<DocumentSummary[]>([]);
-  const navigate = useNavigate();
 
   useEffect(() => {
     let live = true;
@@ -38,13 +36,13 @@ export default function Prospector() {
 
       {datasetId && <SemanticModel datasetId={datasetId} />}
 
-      <section className="card">
-        <div className="mb-3 flex items-baseline justify-between">
-          <h2 className="caption">Documents · {dataset?.name ?? "…"}</h2>
-          <span className="font-mono text-[11px] text-muted">category › subcategory › document › chunks</span>
-        </div>
-        <DocTree datasetId={datasetId} docs={docs}
-          onShow={(label, ids) => { setHighlight({ label, ids }); navigate("/"); }} />
+      <section className="card flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm text-muted">
+          {docs.length} documents · browse them as pages organised by this model, with each one's chunks and gold questions on its source page.
+        </span>
+        <Link to={`/wiki/Special:AllPages?dataset=${encodeURIComponent(datasetId ?? "")}`} className="btn">
+          <BookOpen size={12} /> Browse in Wiki
+        </Link>
       </section>
     </main>
   );

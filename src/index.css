@@ -63,3 +63,15 @@ body {
 .doc-md td, .doc-md th { border: 1px solid var(--line); padding: 0.25em 0.5em; }
 .doc-md hr { border-color: var(--line); margin: 1em 0; }
 .doc-md a { text-decoration: underline; }
+
+/* the wiki (pages/Wiki.tsx): Wikipedia's link colours on the dark theme */
+.wiki .wiki-link, .wiki a.wiki-link { color: var(--lexical); text-decoration: none; }
+.wiki .wiki-link:hover { text-decoration: underline; }
+.wiki .wiki-red { color: var(--bad); text-decoration: none; }
+.wiki .wiki-red:hover { text-decoration: underline; }
+.wiki .wiki-banner p { margin: 0; }
+.wiki .wiki-banner p + p, .wiki .wiki-banner ul { margin-top: 0.35rem; }
+.wiki .wiki-banner ul { list-style: disc; padding-left: 1.25rem; margin-bottom: 0.35rem; }
+.wiki .doc-md a { text-decoration: none; }
+.wiki sup { font-size: 0.7em; line-height: 0; margin-left: 1px; }
+.wiki .doc-md ul ul { margin-bottom: 0; }

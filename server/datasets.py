@@ -166,8 +166,16 @@ def _as_list(v) -> list:
 _TAGS = re.compile(r"^Tags: (.+)$", re.M)
 
 
-def categorize(doc: str, content: str) -> tuple:
-    """(category, subcategory) for browsing, from the doc's file name and text."""
+def categorize(doc: str, content: str, tags: Optional[dict] = None) -> tuple:
+    """(category, subcategory) for browsing. With the export's tags.json (tag_docs.py), the
+    semantic model's own organisation, the same one the wiki's categories use: a file under
+    its document type, a chat under its first topic term. Otherwise from the doc's file name
+    and text (the synthetic corpus, or a dataset not tagged yet)."""
+    tags = tags or {}
+    if doc.startswith("file-") and (tags.get("_doc_types") or {}).get(doc):
+        return "Files", tags["_doc_types"][doc]
+    if doc.startswith("chat-") and isinstance(tags.get(doc), list) and tags[doc]:
+        return "Chats", tags[doc][0]
     title = (content or "").lstrip().split("\n", 1)[0].lstrip("# ").strip()
     if doc.startswith("chat-"):
         m = re.match(r"Chat session chat-\d+: (.+)", title)       # synthetic corpus: topic in the title
@@ -200,6 +208,7 @@ def documents(ds: Dataset) -> List[dict]:
             gold_by_doc.setdefault(d, []).append({
                 "id": g.get("id"), "query": g.get("query", "")[:300],
                 "type": g.get("query_type", "")})
+    tags = (_read(ds.docs_dir.parent / "tags.json") or {}) if ds.docs_dir else {}
     out = []
     for doc_id, s in status.items():
         if not isinstance(s, dict) or s.get("status") != "processed":
@@ -208,7 +217,7 @@ def documents(ds: Dataset) -> List[dict]:
         fp = s.get("file_path") or doc_id
         content = (full.get(doc_id) or {}).get("content") or s.get("content_summary") or ""
         title = content.lstrip().split("\n", 1)[0].lstrip("# ").strip()
-        cat, sub = categorize(fp, content)
+        cat, sub = categorize(fp, content, tags)
         out.append({"id": fp, "title": title or fp, "category": cat, "subcategory": sub,
                     "chunks": int(s.get("chunks_count") or 0), "entities": list(names),
                     "gold": gold_by_doc.get(fp, [])})

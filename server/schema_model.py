@@ -260,7 +260,95 @@ def validate(schema: dict) -> List[str]:
             for rel in path or []:
                 if rel not in rels:
                     errs.append(f"rule {r}: relation '{rel}' is not defined")
+    errs += _validate_pages(schema)
+    errs += _validate_cardinality(schema)
     return errs
+
+
+CARDINALITIES = ("1", "0..1", "1..N", "0..N")
+CARDINALITY_BASES = ("observed", "structural", "assumed")
+
+
+def card_bounds(card: str) -> Tuple[int, Optional[int]]:
+    """'0..N' -> (0, None); '1' -> (1, 1)."""
+    lo, _, hi = card.partition("..")
+    hi = hi or lo
+    return int(lo), (None if hi == "N" else int(hi))
+
+
+def _validate_cardinality(schema: dict) -> List[str]:
+    """How many values a property or relation may have (SHACL's minCount/maxCount, written
+    as 1, 0..1, 1..N or 0..N). A property's `cardinality` is per record; a relation's is
+    `{per_subject, per_object, basis}`: how many objects each subject has, how many subjects
+    each object has, and how that is known (observed in the data, structural = guaranteed by
+    the export's format, assumed = judgment with nothing to check yet)."""
+    errs = []
+    for c, d in (schema.get("classes") or {}).items():
+        for pn, pd in ((d or {}).get("properties") or {}).items():
+            card = (pd or {}).get("cardinality")
+            if card is not None and str(card) not in ("1", "0..1"):
+                errs.append(f"class {c}: property '{pn}': cardinality is 1 (required) or 0..1 (optional)")
+    for r, d in (schema.get("relations") or {}).items():
+        card = (d or {}).get("cardinality")
+        if card is None:
+            continue
+        if not isinstance(card, dict):
+            errs.append(f"relation {r}: cardinality must be a mapping (per_subject, per_object, basis)")
+            continue
+        for k in ("per_subject", "per_object"):
+            if card.get(k) is not None and str(card[k]) not in CARDINALITIES:
+                errs.append(f"relation {r}: cardinality {k} must be one of {', '.join(CARDINALITIES)}")
+        if card.get("basis") is not None and card["basis"] not in CARDINALITY_BASES:
+            errs.append(f"relation {r}: cardinality basis must be one of {', '.join(CARDINALITY_BASES)}")
+        extra = set(card) - {"per_subject", "per_object", "basis"}
+        if extra:
+            errs.append(f"relation {r}: cardinality has unknown keys: {', '.join(sorted(extra))}")
+    return errs
+
+
+def _validate_pages(schema: dict) -> List[str]:
+    """The wiki's keys (wiki.py): a relation's `label` / `inverse` (how a statement reads from
+    each end, as Wikidata labels a property and its inverse), and a class's `page`: `title`
+    (the property its pages are named by), `title_format` and `lead` (what the lead sentence
+    says, in order: a property, a relation, or ^relation for one pointing at the page)."""
+    errs = []
+    classes, relations = schema.get("classes") or {}, schema.get("relations") or {}
+    for r, d in relations.items():
+        for k in ("label", "inverse"):
+            if (d or {}).get(k) is not None and not isinstance(d[k], str):
+                errs.append(f"relation {r}: {k} must be text")
+    for c, d in classes.items():
+        page = (d or {}).get("page")
+        if page is None:
+            continue
+        if not isinstance(page, dict):
+            errs.append(f"class {c}: page must be a mapping (title, title_format, lead)")
+            continue
+        props = class_properties(schema, c)
+        if page.get("title") and page["title"] not in props:
+            errs.append(f"class {c}: page title '{page['title']}' is not one of its properties")
+        mine = expand(schema, [c]) | ancestors(schema, c)
+        for item in page.get("lead") or []:
+            name = str(item).lstrip("^")
+            if name in props:
+                continue
+            rel = relations.get(name)
+            if not rel:
+                errs.append(f"class {c}: lead item '{item}' is neither a property nor a relation")
+                continue
+            side = "to" if str(item).startswith("^") else "from"
+            if not mine & expand(schema, _list(rel.get(side))):
+                errs.append(f"class {c}: lead item '{item}': {c} is not on the '{side}' side of {name}")
+    return errs
+
+
+def ancestors(schema: dict, name: str) -> set:
+    classes = schema.get("classes") or {}
+    out, cur = set(), (classes.get(name) or {}).get("parent")
+    while cur and cur not in out:
+        out.add(cur)
+        cur = (classes.get(cur) or {}).get("parent")
+    return out
 
 
 # ───────────────────────── measuring a dataset ─────────────────────────

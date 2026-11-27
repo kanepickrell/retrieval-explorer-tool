@@ -7,6 +7,7 @@ import Prospector from "@/pages/Prospector";
 import Ops from "@/pages/Ops";
 import Doc from "@/pages/Doc";
 import Agent from "@/pages/Agent";
+import Wiki from "@/pages/Wiki";
 
 export default function App() {
   return (
@@ -22,6 +23,8 @@ export default function App() {
             <Route path="/ops" element={<Ops />} />
             <Route path="/live" element={<Navigate to="/ops" replace />} />
             <Route path="/doc" element={<Doc />} />
+            <Route path="/wiki" element={<Navigate to="/wiki/Main_Page" replace />} />
+            <Route path="/wiki/*" element={<Wiki />} />
             <Route path="*" element={<Explorer />} />
           </Routes>
         </div>

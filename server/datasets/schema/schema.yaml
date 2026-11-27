@@ -15,7 +15,7 @@
 # build_metadata_graph.py are re-run on a dataset; Prospector flags datasets tagged with an
 # older vocabulary.
 
-version: 21
+version: 23
 name: Agent Hub semantic model
 description: Records from Open WebUI and the Agent Hub (chats, files, people, teams, agents and their parts), linked
   by who did what and what it is about. Retrieval searches one card per record; the edges scope and explain the
@@ -35,14 +35,22 @@ classes:
         type: string
         description: 'the team the user belongs to (absent: on no team)'
         source: teams.json
+        cardinality: 0..1
       chats:
         type: integer
         description: indexed chats the user opened
         source: count of opened edges
+        cardinality: '1'
       files:
         type: integer
         description: files the user uploaded
         source: count of uploaded edges
+        cardinality: '1'
+    page:
+      lead:
+      - member_of
+      - opened
+      - uploaded
   Team:
     parent: Actor
     status: implemented
@@ -54,10 +62,16 @@ classes:
         type: string
         description: team name
         source: teams.json
+        cardinality: '1'
       members:
         type: integer
         description: number of users on the team
         source: count of member_of edges
+        cardinality: '1'
+    page:
+      title: name
+      lead:
+      - ^member_of
   Activity:
     abstract: true
     description: Something that happened, at a time, involving actors.
@@ -72,18 +86,29 @@ classes:
         type: string
         description: chat title
         source: chat.title
+        cardinality: '1'
       started:
         type: date
         description: date the chat was opened
         source: chat.created_at
+        phrase: on {}
+        cardinality: '1'
       last_active:
         type: date
         description: date of the last message
         source: chat.updated_at
+        cardinality: '1'
       user_turns:
         type: integer
         description: number of user messages
         source: chat_message
+        cardinality: '1'
+    page:
+      title: title
+      lead:
+      - ^opened
+      - started
+      - used
   Artifact:
     abstract: true
     description: Something a person can read or reuse (a document, script, schedule...).
@@ -98,6 +123,7 @@ classes:
         type: string
         description: uploaded file name
         source: file.filename
+        cardinality: '1'
       format:
         type: enum
         description: file format from the extension (else the MIME type)
@@ -118,23 +144,36 @@ classes:
         - shell
         - image
         - unknown
+        cardinality: '1'
       content_type:
         type: string
         description: MIME type the upload reported
         source: file.meta.content_type
+        cardinality: '1'
       size_bytes:
         type: integer
         description: size of the uploaded file
         source: file.meta.size
+        cardinality: '1'
       uploaded_on:
         type: date
         description: upload date
         source: file.created_at
+        phrase: on {}
+        cardinality: '1'
       doc_type:
         type: enum
         description: what kind of document it is (the LLM classifier)
         source: tags.json _doc_types
         taxonomy: doc_types
+        cardinality: '1'
+    page:
+      title: filename
+      lead:
+      - doc_type
+      - ^uploaded
+      - uploaded_on
+      - ^contains
   GeneratedArtifact:
     parent: Artifact
     status: proposed
@@ -153,22 +192,33 @@ classes:
         type: string
         description: display name of the agent
         source: manifest name
+        cardinality: '1'
       slug:
         type: string
         description: stable id used in URLs and manifests
         source: manifest slug
+        cardinality: '1'
       created_on:
         type: date
         description: date it was first published
         source: hub agent created_at
+        cardinality: '1'
       category:
         type: string
         description: Hub category, when the author set one
         source: hub agent category
+        cardinality: 0..1
       version:
         type: integer
         description: latest published version number
         source: hub agent_version
+        cardinality: '1'
+    page:
+      title: name
+      lead:
+      - ^created
+      - uses
+      - has_skill
   Skill:
     parent: Capability
     status: implemented
@@ -179,6 +229,11 @@ classes:
         type: string
         description: skill name
         source: manifest skills
+        cardinality: '1'
+    page:
+      title: name
+      lead:
+      - ^has_skill
   Step:
     parent: Capability
     status: implemented
@@ -190,22 +245,32 @@ classes:
         type: string
         description: display name of the step
         source: manifest name
+        cardinality: '1'
       slug:
         type: string
         description: stable id used in URLs and manifests
         source: manifest slug
+        cardinality: '1'
       created_on:
         type: date
         description: date it was first published
         source: hub step created_at
+        cardinality: '1'
       category:
         type: string
         description: Hub category, when the author set one
         source: hub step category
+        cardinality: 0..1
       version:
         type: integer
         description: latest published version number
         source: hub step_version
+        cardinality: '1'
+    page:
+      title: name
+      lead:
+      - ^created
+      - ^uses
   Tool:
     parent: Capability
     status: implemented
@@ -217,22 +282,32 @@ classes:
         type: string
         description: display name of the tool
         source: manifest name
+        cardinality: '1'
       slug:
         type: string
         description: stable id used in URLs and manifests
         source: manifest slug
+        cardinality: '1'
       created_on:
         type: date
         description: date it was first published
         source: hub tool created_at
+        cardinality: '1'
       category:
         type: string
         description: Hub category, when the author set one
         source: hub tool category
+        cardinality: 0..1
       version:
         type: integer
         description: latest published version number
         source: hub tool_version
+        cardinality: '1'
+    page:
+      title: name
+      lead:
+      - ^created
+      - ^uses
   Model:
     parent: Capability
     status: implemented
@@ -244,6 +319,11 @@ classes:
         type: string
         description: Ollama model id
         source: assistant messages' model_id
+        cardinality: '1'
+    page:
+      title: model_id
+      lead:
+      - ^used
   Concept:
     abstract: true
     description: A subject that records are about.
@@ -258,6 +338,9 @@ classes:
         type: string
         description: the term or tag
         source: tags.json; hub manifest tags
+        cardinality: '1'
+    page:
+      title: name
   Technique:
     parent: Concept
     status: implemented
@@ -270,18 +353,28 @@ classes:
         type: string
         description: ATT&CK id, e.g. T1059.001
         source: the text
+        cardinality: '1'
       name:
         type: string
         description: ATT&CK technique name
         source: ATT&CK bundle
+        phrase: ({})
+        cardinality: '1'
       retired:
         type: boolean
         description: the id is revoked or deprecated in this ATT&CK version
         source: ATT&CK bundle
+        cardinality: '1'
       attack_version:
         type: string
         description: ATT&CK version checked against
         source: ATT&CK bundle
+        cardinality: '1'
+    page:
+      title: technique_id
+      lead:
+      - name
+      - ^mentions
   Catalog:
     status: implemented
     description: A generated listing of every agent, tool, step, uploaded file or team (answers "what agents exist?",
@@ -292,40 +385,73 @@ classes:
         type: string
         description: what it lists (agents, tools, steps, files, teams)
         source: generated
+        cardinality: '1'
       count:
         type: integer
         description: how many items it lists
         source: generated
+        cardinality: '1'
+    page:
+      title: kind
+      title_format: List of {}
+      lead:
+      - lists
 relations:
   member_of:
+    label: member of
+    inverse: has member
     from:
     - User
     to:
     - Team
     status: implemented
     source: teams.json
+    cardinality:
+      per_subject: 0..1
+      per_object: 1..N
+      basis: structural
   opened:
+    label: opened
+    inverse: opened by
     from:
     - User
     to:
     - Chat
     status: implemented
     source: chat.user_id
+    cardinality:
+      per_subject: 0..N
+      per_object: '1'
+      basis: structural
   contains:
+    label: contains
+    inverse: attached to
     from:
     - Chat
     to:
     - File
     status: implemented
     source: chat_file
+    cardinality:
+      per_subject: 0..N
+      per_object: 0..N
+      basis: structural
   uploaded:
+    label: uploaded
+    inverse: uploaded by
     from:
     - User
     to:
     - File
     status: implemented
     source: file.user_id
+    cardinality:
+      per_subject: 0..N
+      per_object: '1'
+      basis: structural
   created:
+    label: created
+    inverse: created by
     from:
     - User
     to:
@@ -334,7 +460,13 @@ relations:
     - Tool
     status: implemented
     source: owner_id
+    cardinality:
+      per_subject: 0..N
+      per_object: 0..1
+      basis: structural
   installed:
+    label: installed
+    inverse: installed by
     from:
     - User
     to:
@@ -343,7 +475,13 @@ relations:
     - Tool
     status: implemented
     source: hub_install; agents used in a chat
+    cardinality:
+      per_subject: 0..N
+      per_object: 0..N
+      basis: structural
   used:
+    label: used
+    inverse: used in
     from:
     - Chat
     to:
@@ -351,14 +489,26 @@ relations:
     - Model
     status: implemented
     source: assistant messages' model_id
+    cardinality:
+      per_subject: 1..N
+      per_object: 0..N
+      basis: observed
   has_skill:
+    label: has skill
+    inverse: declared by
     from:
     - Agent
     to:
     - Skill
     status: implemented
     source: manifest skills
+    cardinality:
+      per_subject: 0..N
+      per_object: 1..N
+      basis: structural
   uses:
+    label: uses
+    inverse: used by
     from:
     - Agent
     to:
@@ -366,7 +516,13 @@ relations:
     - Step
     status: implemented
     source: manifest tools
+    cardinality:
+      per_subject: 0..N
+      per_object: 0..N
+      basis: structural
   forked_from:
+    label: forked from
+    inverse: forked into
     from:
     - Agent
     - Step
@@ -377,7 +533,13 @@ relations:
     - Tool
     status: implemented
     source: forked_from_slug
+    cardinality:
+      per_subject: 0..1
+      per_object: 0..N
+      basis: structural
   about:
+    label: about
+    inverse: topic of
     from:
     - Chat
     - File
@@ -388,7 +550,13 @@ relations:
     - Topic
     status: implemented
     source: tags.json (LLM); hub tags
+    cardinality:
+      per_subject: 1..N
+      per_object: 1..N
+      basis: observed
   lists:
+    label: lists
+    inverse: listed in
     from:
     - Catalog
     to:
@@ -399,7 +567,13 @@ relations:
     - Team
     status: implemented
     source: generated
+    cardinality:
+      per_subject: 1..N
+      per_object: '1'
+      basis: structural
   produced:
+    label: produced
+    inverse: produced by
     from:
     - Chat
     - Agent
@@ -407,7 +581,13 @@ relations:
     - GeneratedArtifact
     status: proposed
     source: none in the export yet
+    cardinality:
+      per_subject: 0..N
+      per_object: '1'
+      basis: assumed
   mentions:
+    label: mentions
+    inverse: mentioned in
     from:
     - Chat
     - File
@@ -417,6 +597,10 @@ relations:
     status: implemented
     source: 'literal matches in the full text: ATT&CK ids in chats and files (checked against ATT&CK); uploaded
       file names in chats (not when the chat already attaches the file)'
+    cardinality:
+      per_subject: 0..N
+      per_object: 0..N
+      basis: observed
 taxonomies:
   topics:
     description: What a chat or file is substantially about. The LLM picks 1-4 leaf terms.

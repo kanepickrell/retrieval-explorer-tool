@@ -53,6 +53,8 @@ from ops import router as ops_router  # noqa: E402
 app.include_router(ops_router)  # /api/ops (persistent chime-in jobs for the Ops dashboard)
 from schema_api import router as schema_router  # noqa: E402
 app.include_router(schema_router)  # /api/schema (semantic model: edit, validate, measure datasets)
+from wiki import router as wiki_router  # noqa: E402
+app.include_router(wiki_router)  # /api/wiki (every graph record as a Wikipedia-style page)
 
 _GRAPH_CACHE: dict = {}   # graphml path -> (mtime, graph)
 

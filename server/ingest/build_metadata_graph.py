@@ -122,15 +122,26 @@ class Builder:
             self.G.nodes[nid][k] = v if isinstance(v, (int, float, bool)) else str(v)
 
     def edge(self, u: str, v: str, rel: str, desc: str = ""):
+        """Link u -> v by `rel`. The graph stays undirected (the LightRAG storage shape that
+        retrieval reads), so the direction is kept on the edge as `statements`: a JSON list
+        of [subject, relation, object] triples, one per relation the pair holds. Two
+        relations between one pair (a chat that mentions and contains a file) are two
+        statements on one edge; `keywords` still lists the relation names for retrieval."""
         if u == v or u not in self.G or v not in self.G:
             return
         if self.G.has_edge(u, v):
-            kw = self.G.edges[u, v]["keywords"]
+            e = self.G.edges[u, v]
+            st = json.loads(e.get("statements") or "[]")
+            if [u, rel, v] not in st:
+                st.append([u, rel, v])
+                e["statements"] = json.dumps(st)
+            kw = e["keywords"]
             if rel not in kw.split(","):
-                self.G.edges[u, v]["keywords"] = kw + "," + rel
-            self.G.edges[u, v]["weight"] += 1.0
+                e["keywords"] = kw + "," + rel
+            e["weight"] += 1.0
         else:
-            self.G.add_edge(u, v, keywords=rel, description=desc or rel, weight=1.0, source_id="", file_path="")
+            self.G.add_edge(u, v, keywords=rel, description=desc or rel, weight=1.0, source_id="", file_path="",
+                            statements=json.dumps([[u, rel, v]]))
 
 
 def build(export_dir: Path, out_dir: Path) -> None:
